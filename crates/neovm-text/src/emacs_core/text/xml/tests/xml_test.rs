@@ -1467,3 +1467,46 @@ fn zlib_available_p_returns_true() {
         other => panic!("unexpected flow: {other:?}"),
     }
 }
+
+#[test]
+fn libxml_parse_html_region_keeps_slashes_in_unquoted_attribute_values() {
+    crate::test_utils::init_test_tracing();
+
+    // An unquoted value runs to whitespace or `>`, slashes included.
+    // GNU 31.1: (html nil (body nil (a ((href . "https://x.com/") (id . "z")) "Hi")))
+    assert_eq!(
+        parse_html_region(br#"<a href=https://x.com/ id=z>Hi</a>"#, false).unwrap(),
+        html(vec![body(vec![Value::list(vec![
+            Value::symbol("a"),
+            Value::list(vec![
+                Value::cons(Value::symbol("href"), Value::string("https://x.com/")),
+                Value::cons(Value::symbol("id"), Value::string("z")),
+            ]),
+            Value::string("Hi"),
+        ])])])
+    );
+}
+
+#[test]
+fn libxml_parse_html_region_closes_implied_end_tags() {
+    crate::test_utils::init_test_tracing();
+
+    // A new <li> or <p> closes the open one, and </ul> closes an open <li>.
+    // GNU 31.1: (html nil (body nil (ul nil (li nil "a") (li nil "b")) (p nil "x") (p nil "y")))
+    let element = |tag: &'static str, text: &str| {
+        Value::list(vec![Value::symbol(tag), Value::NIL, Value::string(text)])
+    };
+    assert_eq!(
+        parse_html_region(br#"<ul><li>a<li>b</ul><p>x<p>y"#, false).unwrap(),
+        html(vec![body(vec![
+            Value::list(vec![
+                Value::symbol("ul"),
+                Value::NIL,
+                element("li", "a"),
+                element("li", "b"),
+            ]),
+            element("p", "x"),
+            element("p", "y"),
+        ])])
+    );
+}

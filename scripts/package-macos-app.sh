@@ -31,6 +31,9 @@ Environment:
            app, and the DMG. Local builds fall back to ad-hoc app signing.
   MACOS_NOTARY_KEY_PATH, MACOS_NOTARY_KEY_ID, MACOS_NOTARY_ISSUER_ID
            App Store Connect API key used to notarize/staple the app and DMG.
+  NEOMACS_APP_ICNS
+           An .icns file to use as the app icon instead of the one rendered
+           from the canonical window icon.
 
 Output:
   dist/neomacs-{version}-{aarch64|x86_64}-apple-darwin.dmg
@@ -304,12 +307,17 @@ PLIST
 # `iconutil`.  macOS has no SVG icon format and `sips` cannot read SVG, so a
 # silent `|| true` here is what once shipped DMGs whose .app had no icon at
 # all while Info.plist named `neomacs.icns`.  Every step is fatal.
-echo "rendering neomacs.icns from the canonical window icon..."
-iconset="$app_bundle/Contents/Resources/neomacs.iconset"
-rm -rf "$iconset"
-cargo xtask render-window-icon --out-dir "$iconset"
-iconutil -c icns "$iconset" -o "$app_bundle/Contents/Resources/neomacs.icns"
-rm -rf "$iconset"
+if [[ -n "${NEOMACS_APP_ICNS:-}" ]]; then
+  echo "using app icon $NEOMACS_APP_ICNS..."
+  install -m 0644 "$NEOMACS_APP_ICNS" "$app_bundle/Contents/Resources/neomacs.icns"
+else
+  echo "rendering neomacs.icns from the canonical window icon..."
+  iconset="$app_bundle/Contents/Resources/neomacs.iconset"
+  rm -rf "$iconset"
+  cargo xtask render-window-icon --out-dir "$iconset"
+  iconutil -c icns "$iconset" -o "$app_bundle/Contents/Resources/neomacs.icns"
+  rm -rf "$iconset"
+fi
 
 install -m 0644 README.md "$app_bundle/Contents/Resources/README.md"
 install -m 0644 COPYING "$app_bundle/Contents/Resources/COPYING"
